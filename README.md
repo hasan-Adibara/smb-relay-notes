@@ -78,6 +78,42 @@ One pattern that repeats: every client I have asked could produce their "signing
 
 **NTLM relay is not a network misconfiguration -- it is the default behavior of a protocol the estate never finished measuring.**
 
+## The dialectic: the strongest defense is NTLM elimination -- and it dies by a thousand service dependencies
+
+Every expert agrees NTLM should die, and every large estate keeps it because one legacy appliance, one un-upgraded service account flow, or one vendor's management tool still requires it. The elimination project is not a migration; it is an inventory with a body count -- each dependency either migrated, wrapped, or named as the reason the protocol survives another quarter. The attacker's position in the dialectic is patient: they do not need NTLM everywhere, only anywhere, because one relay-able authentication point reconstructs the whole attack chain this file describes. Can the residual NTLM be made relay-safe? Partially: signing everywhere, SMB client hardening, EPA on everything that supports it, channel binding on LDAP. But each hardening measure has its own version floor and its own dependency excuse, so the hardening matrix decays the same way the elimination plan does. The honest posture: treat every remaining NTLM endpoint as a named, dated risk with an owner, and re-derive the relay surface each quarter -- because the surface moves with every patch cycle, and the attacker only needs the one endpoint that regressed. The question that keeps the program alive: if NTLM died today, what breaks? Anyone who cannot answer that list is not defending against relay; they are hoping.
+
+## End-to-end trace: one coerced authentication from RPC call to issued certificate
+
+Follow the chain and each damper it meets. (1) Foothold -- the attacker holds a domain account on an interior host; the coercion tools enumerate reachable targets and pick one whose signing posture was measured (not assumed) to be weak. (2) Coercion -- a crafted call makes the target's SYSTEM context authenticate to the attacker's listener; the authentication carries the machine account's credentials, which is the whole prize. (3) The damper check -- SMB signing on the target would break the relay at this instant; the measured posture (this file's signing section) said disabled, and the measurement was right. (4) Relay -- the listener forwards the authentication to its chosen sink; LDAP signing not required on the DC means the relay authenticates as the machine account, and ACL enumeration happens in the same session. (5) Escalation -- RBCD is configured on a machine account the relayed identity controls, and a certificate is requested through the same relayed session; the attacker now holds persistent access that survives the original foothold's demise. (6) The missed signals -- the coercion produced one anomalous authentication pattern (machine account, unusual source), the relay produced one LDAP session with unusual ACL-write activity, and the certificate request produced one template use that no baseline expected; none of it was correlated, so each signal died alone. (7) The damper that would have worked -- any one of: require signing on the target, require signing on LDAP, restrict the certificate template's enrollment rights. The trace's lesson: the chain is six steps and any damper breaks it, but dampers are measured, not declared -- and this estate declared several that were not actually on.
+
+## Actor tiers on the same weakness
+
+A commodity operator runs the public toolchain at defaults against whatever coerces; patching status and default signing postures stop most of it, and their noise is enormous. A competent operator measures first -- signing, EPA, template rights -- and builds the chain around the measured gaps; they are stopped only by actual dampers, never by assumed ones. A state-tier adversary does not coerce at all when a stolen session or a delegated credential achieves the same relay-to-certificate outcome more quietly; their existence is the argument for certificate-template governance and credential hygiene over any single protocol fix. The tier structure dictates investment: patch discipline for tier one, measured dampers for tier two, template governance for tier three.
+
+## Detection artifact: coercion-pattern telemetry
+
+```text
+# detection_rule: coercion-pattern authentication telemetry
+# intent: catch relay chains at the authentication, before escalation
+DATA:      4624/4625 (or Kerberos equivalents), with logon type, source,
+           authentication package; plus DC LDAP/SMB session logs
+MODEL-A:   machine/computer account authenticating from a host where it
+           has no documented relationship -> P2 (coercion signature)
+MODEL-B:   NTLM authentication to a DC or LDAP endpoint at all -> P3 hunt
+           lead (protocol should be dead; every use is a finding)
+MODEL-C:   authentication followed within 10m by ACL write or RBCD
+           attribute change by the same identity -> P1 (relay-to-escalate)
+SUPPRESS:  documented backup/monitoring NTLM flows with owners and expiry
+HUNT:      monthly review of MODEL-B population; the list is the real
+           NTLM dependency inventory the elimination project needs
+```
+
+MODEL-B doubles as telemetry and as the elimination project's data source, which is why it earns its noise.
+
+## What I would hunt next
+
+Two threads. First: signing-posture drift measurement -- the measured matrix from this file decays with every patch cycle, so a quarterly automated re-measurement (authenticated, gentle, ticketed) would keep the relay surface honest; most estates measure once and assume forever. Second: certificate-request baseline per template -- which identities request which templates at what volume is small data with high signal, and MODEL-C generalizes: authentication immediately followed by any enrollment is the chain's signature regardless of protocol details. Both are measurement discipline in a domain drowning in folklore, which is the condition this file was written to correct.
+
 ---
 
 **Hasan Adibara** -- Pentest Team Lead (MTN Irancell), Red Team Operations, Web & Network Penetration Testing. PTES / OWASP / MITRE ATT&CK.
