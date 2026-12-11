@@ -1,0 +1,40 @@
+# smb-relay-notes -- reproducible lab (under 30 minutes)
+#
+# A Samba target with signing left negotiable and a hardened twin that requires
+# it. The POC (v5-poc/smb-relay-notes-poc.py) negotiates SMB2 against each and
+# reports the dialect plus whether signing is REQUIRED -- the measured posture
+# the whole README argues you must build relay target lists from. The prober
+# never authenticates and never relays; it stops exactly where a relay begins.
+#
+# Setup commands (run once, creates smb.conf next to this file):
+#   printf '[global]\n server min protocol = SMB2\n server signing = Disabled\n map to guest = Bad User\n[share]\n path = /tmp/share\n read only = yes\n' > smb-relay-open.conf
+#   printf '[global]\n server min protocol = SMB2\n server signing = required\n map to guest = Bad User\n[share]\n path = /tmp/share\n read only = yes\n' > smb-relay-hard.conf
+#
+# Quick start:
+#   docker compose -f smb-relay-notes-lab.yml up -d
+#   python ../v5-poc/smb-relay-notes-poc.py 127.0.0.1 127.0.0.2 --port 4445
+#   (map 127.0.0.2 before first use:  Windows needs no extra loopback aliases;
+#    on Linux: ip addr add 127.0.0.2/8 dev lo)
+#
+# Expected output: the open target reports "signing enabled but NOT required",
+# the hardened one reports "signing REQUIRED (relay dead here)". That one-line
+# contrast is the finding format: per-host measurement, not GPO intent.
+#
+# Cleanup: docker compose -f smb-relay-notes-lab.yml down
+
+services:
+  open-target:
+    image: dperson/samba
+    ports:
+      - "4445:445"
+    volumes:
+      - ./smb-relay-open.conf:/etc/samba/smb.conf:ro
+    command: '-s "share;/tmp/share;yes;yes;yes;all"'
+
+  hard-target:
+    image: dperson/samba
+    ports:
+      - "4446:445"
+    volumes:
+      - ./smb-relay-hard.conf:/etc/samba/smb.conf:ro
+    command: '-s "share;/tmp/share;yes;yes;yes;all"'
